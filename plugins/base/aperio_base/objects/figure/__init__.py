@@ -24,7 +24,7 @@ _POLYGON_VERTICES = {"triangle": 3, "pentagon": 5, "hexagon": 6}
 _RESERVED_SHAPES = {"background", "circle", "rectangle", "triangle", "pentagon", "hexagon", "star", "file"}
 
 # カスタム図形のディレクトリパス
-FIGURE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "images")
+FIGURE_DIR = os.path.join(aperio_plugin.context.dirs.data_dir, "figure")
 
 
 def _list_figure_images() -> list[str]:
