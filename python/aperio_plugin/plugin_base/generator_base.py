@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import ClassVar
@@ -83,6 +84,12 @@ class VideoGenerateParameters:
     """
     これまでに生成が終わったアイテムの最終的なItemResult。
     ここの書き換えは合成処理にすべて反映される。生成中のItemを変更する場合はitem_resultを変更すること。
+    """
+    structure_targets: Mapping[str, tuple[str, int, int]] = field(default_factory=dict)
+    """
+    このフレームでここまでに処理が終わった `GenerateStructure.id` → パイプライン上の出力 (パイプラインid, width, height)。
+    `PyImageGenerateBuilder.add_linked(*structure_targets[id])` で、その出力を同じフレームの中で使い回せる。
+    まだ処理されていない(後で処理される)アイテムや、テクスチャを持たないステップは含まれない。読み取り専用。
     """
 
 @dataclass

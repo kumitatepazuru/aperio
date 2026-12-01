@@ -88,3 +88,11 @@ def find_timeline_item(item_id: str, timeline_items: Iterable[ItemStructure]) ->
         if isinstance(item, ItemStructure.Video) and item.id == item_id:
             return item
     return None
+
+
+def find_layer_item(timeline_items: Iterable[ItemStructure], layer: int, frame: int) -> ItemStructure.Video | None:
+    """そのフレームに layer(0始まり) に存在する Video Item。end は含まない。"""
+    for item in timeline_items:
+        if isinstance(item, ItemStructure.Video) and item.layer == layer and item.start <= frame < item.end:
+            return item
+    return None

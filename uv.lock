@@ -66,6 +66,7 @@ version = "1.0.0"
 source = { editable = "plugins/aviutl_lua" }
 dependencies = [
     { name = "lua-runtime" },
+    { name = "numpy" },
 ]
 
 [package.dev-dependencies]
@@ -74,7 +75,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "lua-runtime", editable = "plugins/lua" }]
+requires-dist = [
+    { name = "lua-runtime", editable = "plugins/lua" },
+    { name = "numpy" },
+]
 
 [package.metadata.requires-dev]
 dev = [{ name = "aperio-plugin-stubs", editable = "python/stubs" }]

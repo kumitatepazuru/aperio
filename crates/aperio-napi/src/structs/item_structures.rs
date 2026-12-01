@@ -116,7 +116,7 @@ impl ItemResult {
         };
         let mut r = Self::identity(width, height);
         r.add_pos_inner(*x, *y, 0.0);
-        r.mul_scale_inner(scale / 100.0, scale / 100.0);
+        r.mul_scale_inner(scale.0 / 100.0, scale.1 / 100.0);
         r.add_rotate_inner(0.0, 0.0, *rotation);
         r.mul_alpha_inner(alpha / 100.0);
         r.blend_mode = blend_mode.clone();
@@ -454,7 +454,8 @@ pub enum ItemStructure {
         end: i32,   // アイテムの終了フレーム
         x: f64,
         y: f64,
-        scale: f64,
+        // X/Y 方向の拡大率(%、100 = 等倍)
+        scale: (f64, f64),
         rotation: f64,
         alpha: f64,
         // フレームへ合成するときのブレンドモードのid（未登録のidなら組み込みの通常合成）

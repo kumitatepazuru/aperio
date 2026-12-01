@@ -74,11 +74,11 @@ class GroupObject(VideoObjectGeneratorBase):
                 result.append(new)
                 continue
             # _apply_chain / on_after_make_frame と同じく、画面上の位置 = 拡大率 * 回転(x, y) + 平行移動
-            scale, rotation, _, _, _ = _compose_chain(_parent_chain(old, parent))
-            if scale == 0:
+            (scale_x, scale_y), rotation, _, _, _ = _compose_chain(_parent_chain(old, parent))
+            if scale_x == 0 or scale_y == 0:
                 result.append(new)
                 continue
-            dx, dy = _rotate((new.x - old.x) / scale, (new.y - old.y) / scale, -rotation)
+            dx, dy = _rotate((new.x - old.x) / scale_x, (new.y - old.y) / scale_y, -rotation)
             result.append(_with_position(new, old.x + dx, old.y + dy))
         return result
 
@@ -135,12 +135,12 @@ class GroupObject(VideoObjectGeneratorBase):
             if not points or group.id not in results:
                 continue
             # グループ自身は上位グループの影響を受けるときだけ変形するので、上位グループの変形をここで合成して絶対値にする
-            scale, rotation, x, y, alpha = _compose_chain([group, *_parent_chain(group, parent)])
-            if scale == 0:
+            (scale_x, scale_y), rotation, x, y, alpha = _compose_chain([group, *_parent_chain(group, parent)])
+            if scale_x == 0 or scale_y == 0:
                 continue
             group_result = results[group.id].copy()
             group_result.pos = (x, y, 0.0)
-            group_result.scale = (scale, scale)
+            group_result.scale = (scale_x, scale_y)
             group_result.rotate = (0.0, 0.0, rotation)
             group_result.alpha = alpha
 
@@ -231,39 +231,46 @@ def _box_corners(result: ItemResult) -> list[tuple[float, float]]:
 
 
 def _to_local(point: tuple[float, float], result: ItemResult) -> tuple[float, float]:
-    """フレーム座標の点を、result の位置・拡大率(X)・Z軸回転を原点とするローカル座標に戻す。"""
+    """フレーム座標の点を、result の位置・拡大率・Z軸回転を原点とするローカル座標に戻す(_box_corners の逆)。"""
     x, y = point
-    scale = result.scale[0]
-    return _rotate((x - result.pos[0]) / scale, (y - result.pos[1]) / scale, -result.rotate[2])
+    lx, ly = _rotate(x - result.pos[0], y - result.pos[1], -result.rotate[2])
+    return lx / result.scale[0], ly / result.scale[1]
 
 
-def _compose_chain(chain: list[ItemStructure.Video]) -> tuple[float, float, float, float, float]:
-    """グループの鎖(内側 → 外側)を1つの相似変換に合成し、(拡大率, 回転, X, Y, 不透明度) を返す。"""
+def _compose_chain(chain: list[ItemStructure.Video]) -> tuple[tuple[float, float], float, float, float, float]:
+    """
+    グループの鎖(内側 → 外側)を1つの変換に合成し、((拡大率X, 拡大率Y), 回転, X, Y, 不透明度) を返す。
+    各グループの変換は「回転してから X/Y 別々に拡大」。
+    """
+    # TODO: 拡大率が X/Y で異なるグループの中で回転があると本来はせん断が生じるが、ItemResult では表せないので
+    #       拡大率は軸ごとの積・回転は和で近似している。拡大率が等方なら厳密。
     inner = chain[0]
-    scale = inner.scale / 100.0
+    scale_x, scale_y = inner.scale[0] / 100.0, inner.scale[1] / 100.0
     rotation = inner.rotation
     tx, ty = inner.x, inner.y
     alpha = inner.alpha / 100.0
     for p in chain[1:]:
-        p_scale = p.scale / 100.0
+        p_scale_x, p_scale_y = p.scale[0] / 100.0, p.scale[1] / 100.0
         rx, ry = _rotate(tx, ty, p.rotation)
-        tx, ty = p_scale * rx + p.x, p_scale * ry + p.y
-        scale *= p_scale
+        tx, ty = p_scale_x * rx + p.x, p_scale_y * ry + p.y
+        scale_x *= p_scale_x
+        scale_y *= p_scale_y
         rotation += p.rotation
         alpha *= p.alpha / 100.0
-    return scale, rotation, tx, ty, alpha
+    return (scale_x, scale_y), rotation, tx, ty, alpha
 
 
 def _apply_chain(result: ItemResult, chain: list[ItemStructure.Video]) -> ItemResult:
     """
-    グループの鎖(内側 → 外側)を1つの相似変換に合成し、メンバーの ItemResult の位置・回転・拡大率・透明度に適用したコピーを返す。
+    グループの鎖(内側 → 外側)を1つの変換に合成し、メンバーの ItemResult の位置・回転・拡大率・透明度に適用したコピーを返す。
     """
-    scale, rotation, tx, ty, alpha = _compose_chain(chain)
+    # TODO: 拡大率が X/Y で異なるグループでは、回転しているメンバーの形はせん断になるが近似している(_compose_chain 参照)
+    (scale_x, scale_y), rotation, tx, ty, alpha = _compose_chain(chain)
 
     new_result = result.copy()
     x, y = _rotate(result.pos[0], result.pos[1], rotation)
-    new_result.pos = (scale * x + tx, scale * y + ty, result.pos[2])
-    new_result.scale = (result.scale[0] * scale, result.scale[1] * scale)
+    new_result.pos = (scale_x * x + tx, scale_y * y + ty, result.pos[2])
+    new_result.scale = (result.scale[0] * scale_x, result.scale[1] * scale_y)
     new_result.rotate = (result.rotate[0], result.rotate[1], result.rotate[2] + rotation)
     new_result.alpha = result.alpha * alpha
     return new_result

@@ -5,10 +5,11 @@ import aperio_plugin
 from aperio import logger
 from aperio_plugin.plugin_base import MainPluginBase
 
+from .constants import PLUGIN_NAME, SCRIPTS_DIR
+from .functions.draw import DrawObject
 from .generator import LuaScriptEffect, LuaScriptGenerator, LuaScriptObject
 from .script_parser import split_sections
 
-SCRIPTS_DIR = Path(aperio_plugin.context.dirs.data_dir) / "scripts"
 logger.info(f"Lua script directory: {SCRIPTS_DIR.resolve()}")
 
 GENERATOR_CLASSES: tuple[type[LuaScriptGenerator], ...] = (LuaScriptEffect, LuaScriptObject)
@@ -17,11 +18,14 @@ GENERATOR_CLASSES: tuple[type[LuaScriptGenerator], ...] = (LuaScriptEffect, LuaS
 class AviutlLuaPlugin(MainPluginBase):
     def __init__(self) -> None:
         super().__init__()
-        self.name = "aviutl_lua"
+        self.name = PLUGIN_NAME
         self.display_name = "AviUtl互換"
         self.description = "Runs AviUtl compatible Lua scripts as video effects."
         self.version = "1.0.0"
         self.author = "Aperio"
+
+        # obj.draw / obj.drawpoly の分身を描く非表示のオブジェクト
+        aperio_plugin.plugin_manager.add_generator(DrawObject())
 
         if not SCRIPTS_DIR.is_dir():
             logger.warning(f"{SCRIPTS_DIR} is not found.")

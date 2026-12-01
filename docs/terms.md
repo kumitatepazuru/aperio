@@ -30,7 +30,7 @@
 | フィールド | 型       | 意味                       |
 | ---------- | -------- | -------------------------- |
 | `x`, `y`   | `number` | キャンバス上の位置（px）   |
-| `scale`    | `number` | 拡大率（%、100が等倍）     |
+| `scale`    | `[number, number]` | X/Y 方向の拡大率（%、100が等倍） |
 | `rotation` | `number` | 回転角（度）               |
 | `alpha`    | `number` | 不透明度（%、100が不透明） |
 | `blendMode` | `string` | ブレンドモードの id（`add_blend_mode` で登録したもの）。新規アイテムは `normal`。未登録の id なら組み込みの通常合成で描く |
@@ -200,7 +200,7 @@
 
 **生成とユーティリティ(Python):**
 
-- `ItemResult.from_item(item, width=0, height=0)`: `ItemStructure.Video` の `x/y/scale/rotation/alpha` を絶対値にした結果(`pos=(x, y, 0)`、`scale=scale/100`、`rotate=(0, 0, rotation)`、`alpha=alpha/100`)。`blend_mode` はそのまま引き継ぐ。
+- `ItemResult.from_item(item, width=0, height=0)`: `ItemStructure.Video` の `x/y/scale/rotation/alpha` を絶対値にした結果(`pos=(x, y, 0)`、`scale=(scale[0]/100, scale[1]/100)`、`rotate=(0, 0, rotation)`、`alpha=alpha/100`)。`blend_mode` はそのまま引き継ぐ。
 - `with_size(width, height)`: 変形を保ったままサイズだけを変えたコピー。
 - `copy()`: コピー。
 - `add_pos(x, y, z=0)` / `add_center(x, y)` / `mul_scale(x, y)` / `add_rotate(x, y, z)` / `mul_alpha(a)` / `add_additional_item(item)`: 自身を変更して自身を返す(チェーンできる)。
@@ -327,6 +327,7 @@
 | `canvas_width` / `canvas_height` | `int` | 合成先キャンバスのサイズ（px）。エフェクトでは `width`/`height` が直前のオブジェクトサイズなので別に持つ |
 | `parent_id`    | `str \| None`         | 追加アイテムの場合、その生成元アイテムの id。通常のアイテムでは `None` |
 | `item_results` | `dict[str, ItemResult]` | これまでに生成が終わったアイテムの最終結果(アイテムid → `ItemResult`)。コピーではなくフレーム内で共有される辞書そのもので、書き換えると合成と `AfterMakeFrame` の `results` に反映される。生成中のアイテム自身はitem_resultを使用。 |
+| `structure_targets` | `Mapping[str, tuple[str, int, int]]` | このフレームでここまでに処理が終わった `GenerateStructure.id` → パイプライン上の出力 `(パイプラインid, width, height)`(読み取り専用)。`PyImageGenerateBuilder.add_linked(*structure_targets[id])` で同じフレームの中の出力を使い回せる。後で処理されるアイテムや、テクスチャを持たないステップは入っていない。 |
 
 **戻り値:** `GeneratorShaderReturn | GeneratorFuncReturn | GeneratorTextureReturn | GeneratorBuilderReturn | ItemResult | None`。返した `ItemResult` がそのまま新しい累積結果になる。
 

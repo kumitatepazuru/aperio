@@ -5,6 +5,7 @@ description = "AviUtl compatible Lua script effects for Aperio"
 requires-python = ">=3.14"
 dependencies = [
     "lua-runtime",
+    "numpy",
 ]
 
 [dependency-groups]

@@ -16,10 +16,10 @@ const videoBaseParameterStructure: RequestStructureParameter[] = [
     suffix: "px",
   },
   {
-    type: "Float",
+    type: "Vec2Float",
     id: "scale",
     title: "拡大率",
-    defaultValue: 100,
+    defaultValue: [100, 100],
     suffix: "%",
     min: 0,
   },

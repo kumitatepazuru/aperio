@@ -1,0 +1,244 @@
+{
+  "座標": {
+    "generator": "basic_effect.position",
+    "params": { "X": "x", "Y": "y", "Z": "z" }
+  },
+  "拡大率": {
+    "generator": "basic_effect.zoom",
+    "params": { "拡大率": "zoom", "X": "zoom_x", "Y": "zoom_y" }
+  },
+  "透明度": {
+    "generator": "basic_effect.transparency",
+    "params": { "透明度": "transparency" }
+  },
+  "回転": {
+    "generator": "basic_effect.rotation",
+    "params": { "X": "rotate_x", "Y": "rotate_y", "Z": "rotate_z" }
+  },
+  "領域拡張": {
+    "generator": "basic_effect.expand",
+    "params": { "上": "top", "下": "bottom", "左": "left", "右": "right", "塗りつぶし": "fill" }
+  },
+  "リサイズ": {
+    "generator": "basic_effect.resize",
+    "params": {
+      "拡大率": "zoom",
+      "X": "zoom_x",
+      "Y": "zoom_y",
+      "補間なし": "no_interpolation",
+      "ドット数でサイズ指定": "pixel_size"
+    }
+  },
+  "ローテーション": {
+    "generator": "basic_effect.rotation90",
+    "params": { "90度回転": "rot90" }
+  },
+  "反転": {
+    "generator": "basic_effect.flip",
+    "params": {
+      "上下反転": "flip_v",
+      "左右反転": "flip_h",
+      "輝度反転": "invert_luma",
+      "色相反転": "invert_chroma",
+      "透明度反転": "invert_alpha"
+    }
+  },
+  "色調補正": {
+    "generator": "base_effect.color_adjustment",
+    "params": {
+      "明るさ": "brightness",
+      "ｺﾝﾄﾗｽﾄ": "contrast",
+      "色相": "hue",
+      "輝度": "luminance",
+      "彩度": "saturation"
+    }
+  },
+  "クリッピング": {
+    "generator": "base_effect.clip_effect",
+    "params": {
+      "上": "clip_top",
+      "下": "clip_bottom",
+      "左": "clip_left",
+      "右": "clip_right",
+      "中心の位置を変更": "move_center"
+    }
+  },
+  "ぼかし": {
+    "generator": "base_effect.blur_effect",
+    "params": { "範囲": "blur_radius", "縦横比": "aspect", "光の強さ": "light_intensity", "サイズ固定": "fixed_size" }
+  },
+  "境界ぼかし": {
+    "generator": "base_effect.boundary_blur_effect",
+    "params": { "範囲": "radius", "縦横比": "aspect", "透明度の境界をぼかす": "alpha_boundary" }
+  },
+  "モザイク": {
+    "generator": "base_effect.mozaic_effect",
+    "params": { "サイズ": "size", "タイル風": "tile" }
+  },
+  "発光": {
+    "generator": "base_effect.luminous_effect",
+    "params": { "強さ": "strength", "拡散": "diffusion", "しきい値": "threshold", "拡散速度": "diffusion_speed" }
+  },
+  "閃光": {
+    "generator": "base_effect.glint_effect",
+    "params": { "強さ": "strength", "X": "center[0]", "Y": "center[1]", "サイズ固定": "fixed_size" }
+  },
+  "拡散光": {
+    "generator": "base_effect.diffusion_light_effect",
+    "params": { "強さ": "strength", "拡散": "diffusion", "サイズ固定": "fixed_size" }
+  },
+  "グロー": {
+    "generator": "base_effect.glow_effect",
+    "params": { "強さ": "strength", "拡散": "diffusion", "しきい値": "threshold", "ぼかし": "blur", "光成分のみ": "light_only" }
+  },
+  "クロマキー": {
+    "generator": "base_effect.chroma_key_effect",
+    "params": {
+      "色相範囲": "hue_range",
+      "彩度範囲": "sat_range",
+      "境界補正": "border_correction",
+      "色彩補正": "color_correction",
+      "透過補正": "alpha_correction"
+    }
+  },
+  "カラーキー": {
+    "generator": "base_effect.color_key_effect",
+    "params": { "輝度範囲": "luma_range", "色差範囲": "chroma_range", "境界補正": "border_correction" }
+  },
+  "ルミナンスキー": {
+    "generator": "base_effect.luma_key_effect",
+    "params": { "基準輝度": "base_luminance", "ぼかし": "blur" }
+  },
+  "ライト": {
+    "generator": "base_effect.light_effect",
+    "params": { "強さ": "strength", "拡散": "diffusion", "比率": "ratio", "逆光": "backlight" }
+  },
+  "シャドー": {
+    "generator": "base_effect.shadow_effect",
+    "params": { "X": "x", "Y": "y", "濃さ": "strength", "拡散": "diffusion", "影を別オブジェクトで描画": "separate_object" }
+  },
+  "縁取り": {
+    "generator": "base_effect.border_effect",
+    "params": { "サイズ": "size", "ぼかし": "blur" }
+  },
+  "凸エッジ": {
+    "generator": "base_effect.convex_edge_effect",
+    "params": { "幅": "width", "高さ": "height", "角度": "angle" }
+  },
+  "エッジ抽出": {
+    "generator": "base_effect.edge_extraction_effect",
+    "params": { "強さ": "strength", "しきい値": "threshold" }
+  },
+  "シャープ": {
+    "generator": "base_effect.sharp_effect",
+    "params": { "強さ": "strength", "範囲": "range" }
+  },
+  "フェード": {
+    "generator": "base_effect.fade_effect",
+    "params": { "イン": "fade_in", "アウト": "fade_out" }
+  },
+  "ワイプ": {
+    "generator": "base_effect.wipe_effect",
+    "params": { "イン": "wipe_in", "アウト": "wipe_out", "ぼかし": "blur", "反転(イン)": "invert_in", "反転(アウト)": "invert_out" }
+  },
+  "斜めクリッピング": {
+    "generator": "base_effect.diagonal_clipping_effect",
+    "params": { "中心X": "center_x", "中心Y": "center_y", "角度": "angle", "ぼかし": "blur", "幅": "width" }
+  },
+  "放射ブラー": {
+    "generator": "base_effect.emission_blur_effect",
+    "params": { "範囲": "range", "X": "center[0]", "Y": "center[1]", "サイズ固定": "fixed_size" }
+  },
+  "方向ブラー": {
+    "generator": "base_effect.directional_blur_effect",
+    "params": { "範囲": "range", "角度": "angle", "サイズ固定": "fixed_size" }
+  },
+  "レンズブラー": {
+    "generator": "base_effect.lens_blur_effect",
+    "params": { "範囲": "range", "光の強さ": "light_intensity", "サイズ固定": "fixed_size" }
+  },
+  "振動": {
+    "generator": "base_effect.vibration_effect",
+    "params": {
+      "X": "amplitude_x",
+      "Y": "amplitude_y",
+      "Z": "amplitude_z",
+      "周期": "half_period",
+      "ランダムに強さを変える": "random_strength",
+      "複雑に振動": "complex_mode"
+    }
+  },
+  "ミラー": {
+    "generator": "base_effect.mirror_effect",
+    "params": { "透明度": "transparency", "減衰": "falloff", "境目調整": "seam_offset", "中心の位置を変更": "recenter" }
+  },
+  "ラスター": {
+    "generator": "base_effect.raster_effect",
+    "params": { "横幅": "amplitude_px", "高さ": "wavelength_px", "周期": "speed", "縦ラスター": "vertical", "ランダム振幅": "random_amplitude" }
+  },
+  "波紋": {
+    "generator": "base_effect.ripple_effect",
+    "params": { "中心X": "center_x", "中心Y": "center_y", "幅": "ring_spacing", "高さ": "max_displacement", "速度": "speed" }
+  },
+  "画像ループ": {
+    "generator": "base_effect.image_loop_effect",
+    "params": { "横回数": "tiles_x", "縦回数": "tiles_y", "速度X": "speed_x", "速度Y": "speed_y" }
+  },
+  "極座標変換": {
+    "generator": "base_effect.polar_coordinate_transform_effect",
+    "params": { "中心幅": "center_hole", "拡大率": "scale_percent", "回転": "rotation", "渦巻": "swirl" }
+  },
+  "ノイズ": {
+    "generator": "base_effect.noise_effect",
+    "params": {
+      "強さ": "strength",
+      "速度X": "velocity_x",
+      "速度Y": "velocity_y",
+      "変化速度": "change_speed",
+      "周期X": "period_x",
+      "周期Y": "period_y",
+      "しきい値": "threshold"
+    }
+  },
+  "色ずれ": {
+    "generator": "base_effect.rgb_split_effect",
+    "params": { "ずれ幅": "shift_width", "角度": "angle", "強さ": "strength" }
+  },
+  "単色化": {
+    "generator": "base_effect.monochromatic_effect",
+    "params": { "強さ": "strength", "輝度を保持する": "preserve_luminance" }
+  },
+  "グラデーション": {
+    "generator": "base_effect.gradation_effect",
+    "params": { "強さ": "strength", "中心X": "center[0]", "中心Y": "center[1]", "角度": "angle", "幅": "width" }
+  },
+  "特定色域変換": {
+    "generator": "base_effect.convert_gamut_effect",
+    "params": { "色相範囲": "hue_range", "彩度範囲": "saturation_range", "境界補正": "border_correction" }
+  },
+  "動画ファイル合成": {
+    "generator": "base_effect.composite_video_effect",
+    "params": {
+      "再生位置": "playback_start",
+      "再生速度": "playback_speed",
+      "X": "x",
+      "Y": "y",
+      "拡大率": "scale",
+      "ループ再生": "loop_playback",
+      "動画ファイルの同期": "sync_video_files",
+      "ループ画像": "tile_image"
+    }
+  },
+  "画像ファイル合成": {
+    "generator": "base_effect.composite_image_effect",
+    "params": { "X": "x", "Y": "y", "拡大率": "scale", "ループ画像": "tile_image" }
+  },
+  "インターレース解除": {
+    "generator": "base_effect.deinterlacing_effect",
+    "params": {}
+  },
+  "オフスクリーン描画": {
+    "generator": "base_effect.offscreen_rendering_effect",
+    "params": {}
+  }
+}

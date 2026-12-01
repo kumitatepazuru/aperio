@@ -1,4 +1,5 @@
-from typing import ClassVar
+from collections.abc import Callable
+from typing import Any, ClassVar
 
 import aperio_plugin
 from aperio import logger
@@ -6,6 +7,7 @@ from aperio.item_structures import GeneratorEvent, GeneratorInformation, ItemRes
 from aperio.store import FrameState
 from aperio_plugin.event_manager import event
 from aperio_plugin.plugin_base.generator_base import (
+    GeneratorBuilderReturn,
     VideoEffectGeneratorBase,
     VideoGenerateParameters,
     VideoGeneratorBase,
@@ -13,9 +15,17 @@ from aperio_plugin.plugin_base.generator_base import (
 )
 from lua_runtime import LuaRuntime
 
-from .obj_variables import WRITABLE_VARIABLES, find_root_id, find_timeline_item, scale_from, zoom_aspect
+from .bridge import LuaBridge
+from .constants import LUA_DIR
+from .functions.audio import AudioFunctions
+from .functions.draw import DrawFunctions, reset_payloads
+from .functions.effect import EffectFunctions
+from .functions.load import LoadFunctions
+from .functions.options import OptionFunctions
+from .obj_variables import WRITABLE_VARIABLES, find_root_id, find_timeline_item
 from .obj_variables import register as register_obj_variables
 from .script_parser import Section, parse_parameters
+from .state import ScriptState
 
 
 class LuaScriptGenerator(VideoGeneratorBase):
@@ -27,6 +37,10 @@ class LuaScriptGenerator(VideoGeneratorBase):
     """ジェネレーター名のprefix。オブジェクトとエフェクトでファイル名が同じでも、名前が衝突しないようにする"""
     duration_frames: ClassVar[int | None] = None
     """アイテムを追加したときの既定の長さ(フレーム)。None なら呼び出し側に任せる。"""
+    starts_with_image: ClassVar[bool]
+    """実行を始めた時点で画像を持っているか。エフェクトは前段の画像、カスタムオブジェクトは obj.load するまで持たない"""
+    is_aviutl_script: ClassVar[bool] = True
+    """obj.getoption("script_name") で、スクリプトのジェネレーターかを見分ける印"""
 
     @classmethod
     def generator_name(cls, plugin_name: str, section: Section) -> str:
@@ -47,6 +61,11 @@ class LuaScriptGenerator(VideoGeneratorBase):
         self._runtime = LuaRuntime()
         # スクリプトのパラメータと名前が衝突したら、パラメータ側を警告して捨てる
         register_obj_variables(self._runtime)
+        self._bridge = LuaBridge(self._runtime)
+        self._register_functions()
+        with open(LUA_DIR / "api.lua", encoding="utf-8") as f:
+            self._runtime.run(f.read())
+
         self.parameters = []
         for param in parsed.parameters:
             try:
@@ -60,6 +79,53 @@ class LuaScriptGenerator(VideoGeneratorBase):
         # Lua のエラーの行番号がファイルの行番号と一致するように、先頭を空行で埋める
         self._script = "\n" * (section.first_line - 1) + "\n".join(section.lines)
         self._last_error: str | None = None
+        self._warned: set[str] = set()
+        self._state: ScriptState | None = None
+
+    def _register_functions(self) -> None:
+        bridge = self._bridge
+        bridge.sync_in_handler = lambda values: self.script_state().set_values(values)
+        bridge.get_var_handler = self._get_var
+
+        draw = DrawFunctions(self)
+        effect = EffectFunctions(self)
+        load = LoadFunctions(self)
+        options = OptionFunctions(self)
+        audio = AudioFunctions(self, lambda values: setattr(bridge, "data", values))
+        functions: dict[str, Callable[..., Any]] = {
+            "draw": draw.draw,
+            "drawpoly": draw.drawpoly,
+            "effect": effect.effect,
+            "load": load.load,
+            "setfont": load.setfont,
+            "rand": options.rand,
+            "setoption": options.setoption,
+            "getoption": options.getoption,
+            "getvalue": options.getvalue,
+            "getpixel": options.getpixel,
+            "getpoint": options.getpoint,
+            "getinfo": options.getinfo,
+            "getaudio": audio.getaudio,
+            "unsupported": options.unsupported,
+        }
+        for name, func in functions.items():
+            bridge.register(name, func)
+
+    # プロパティにしないこと。EventDispatcher はハンドラーを探すために全属性を getattr するので、
+    # 実行中以外に例外を投げるプロパティがあるとイベントの配送が失敗する
+    def script_state(self) -> ScriptState:
+        """いま実行しているスクリプトの状態。"""
+        if self._state is None:
+            raise RuntimeError("obj.* functions can only be used while the script is running")
+        return self._state
+
+    def _get_var(self, name: str) -> float:
+        state = self.script_state()
+        if name == "w":
+            return state.image_size()[0]
+        if name == "h":
+            return state.image_size()[1]
+        return state.values()[name]
 
     @event(type=GeneratorEvent.New)
     @event(type=GeneratorEvent.RequestStructure)
@@ -76,6 +142,12 @@ class LuaScriptGenerator(VideoGeneratorBase):
         """警告を出す"""
         message = f"{self.location}: {message}"
         logger.warning(message)
+
+    def warn_once(self, key: str, message: str) -> None:
+        if key in self._warned:
+            return
+        self._warned.add(key)
+        self._warn(message)
 
     def _base_item(self, params: VideoGenerateParameters, timeline_items: list[ItemStructure]) -> ItemStructure.Video | None:
         """
@@ -98,52 +170,17 @@ class LuaScriptGenerator(VideoGeneratorBase):
             return params.item
         return item
 
-    def _image_size(self, params: VideoGenerateParameters) -> tuple[float, float]:
-        """obj.w, obj.h に入れる画像サイズ。"""
-        return 0.0, 0.0
-
-    @staticmethod
-    def _base_pos(base: ItemStructure.Video) -> tuple[float, float, float]:
-        """表示基準座標(obj.x, obj.y, obj.z)。ItemStructure に z は無いので 0。"""
-        return base.x, base.y, 0.0
-
-    @staticmethod
-    def _apparent_transform(
-        result: ItemResult,
-    ) -> tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float], float]:
-        """
-        画面上での見かけの (位置, 回転, 拡大率, 不透明度)を取得
-
-        オフスクリーン描画済みなら、焼き込み後の pos の X/Y は焼き込んだ位置(offscreen_source.pos)からのずれなので足し合わせる。
-        Z・回転・拡大率・不透明度は焼き込み後は合成で無視されるので、焼き込み前の値がそのまま見かけの値になる。
-        """
-        source = result.offscreen_source
-        if not result.offscreen or source is None:
-            return result.pos, result.rotate, result.scale, result.alpha
-        sx, sy, sz = source.pos
-        return (sx + result.pos[0], sy + result.pos[1], sz), source.rotate, source.scale, source.alpha
-
-    def _set_variables(self, params: VideoGenerateParameters, base: ItemStructure.Video, frame_state: FrameState) -> None:
+    def _set_variables(self, state: ScriptState, frame_state: FrameState) -> None:
         """スクリプトを実行する前に、Lua 側の変数を設定する。"""
         rt = self._runtime
-        result = params.item_result
+        params = state.params
 
-        pos, rotate, scale, alpha = self._apparent_transform(result)
-        for axis, b, p in zip("xyz", self._base_pos(base), pos):
+        for key, number in state.values().items():
+            rt.set_variable(f"obj.{key}", number)
+        for axis, b in zip("xyz", state.base_pos):
             rt.set_variable(f"obj.{axis}", b)
-            rt.set_variable(f"obj.o{axis}", p - b)
-        for axis, r in zip("xyz", rotate):
-            rt.set_variable(f"obj.r{axis}", r)
-        rt.set_variable("obj.cx", result.center_x)
-        rt.set_variable("obj.cy", result.center_y)
-        # TODO: ItemResult に center_z が無いので、常に 0 で計算する
-        rt.set_variable("obj.cz", 0.0)
-        zoom, aspect = zoom_aspect(*scale)
-        rt.set_variable("obj.zoom", zoom)
-        rt.set_variable("obj.aspect", aspect)
-        rt.set_variable("obj.alpha", alpha)
 
-        w, h = self._image_size(params)
+        w, h = state.image_size()
         rt.set_variable("obj.w", w)
         rt.set_variable("obj.h", h)
         rt.set_variable("obj.screen_w", frame_state.width)
@@ -164,67 +201,63 @@ class LuaScriptGenerator(VideoGeneratorBase):
             value = param.convert(args[param.id]) if param.id in args else param.default
             rt.set_variable(param.lua_name, value)
 
-    def _read_back(self, params: VideoGenerateParameters, base: ItemStructure.Video) -> ItemResult:
-        """スクリプトが書き換えた obj.* 変数を ItemResult に反映したものを返す。"""
-        values = {name: float(self._runtime.get_variable(name)) for name in WRITABLE_VARIABLES}
-        before = params.item_result
-        result = before.copy()
+    def _read_back(self, state: ScriptState) -> None:
+        """スクリプトが書き換えた obj.* 変数を state.result に反映する。"""
+        values = {name.removeprefix("obj."): float(self._runtime.get_variable(name)) for name in WRITABLE_VARIABLES}
+        state.set_values(values)
 
-        bx, by, bz = self._base_pos(base)
-        pos = (bx + values["obj.ox"], by + values["obj.oy"], bz + values["obj.oz"])
-        result.center_x = values["obj.cx"]
-        result.center_y = values["obj.cy"]
-        # TODO: ItemResult に center_z が無いので、obj.cz は反映しない
-
-        source = before.offscreen_source
-        if before.offscreen and source is not None:
-            # 焼き込み後は焼き込んだ位置からの X/Y のずれと基点だけが合成に効く。
-            # Z・回転・拡大率・不透明度は無視されるので書き戻さない
-            result.pos = (pos[0] - source.pos[0], pos[1] - source.pos[1], before.pos[2])
-            return result
-
-        result.pos = pos
-        result.rotate = (values["obj.rx"], values["obj.ry"], values["obj.rz"])
-        result.alpha = values["obj.alpha"]
-        # 負の拡大率などは zoom/aspect との往復で壊れるので、変わったときだけ計算し直す
-        zoom, aspect = values["obj.zoom"], values["obj.aspect"]
-        if (zoom, aspect) != zoom_aspect(*before.scale):
-            result.scale = scale_from(zoom, aspect)
+    def _finish(self, state: ScriptState, succeeded: bool) -> ItemResult | GeneratorBuilderReturn:
+        """
+        スクリプトの結果を返す。'frm' へ描いていれば(lua_draw.md §4)、または画像が無ければ本体は描かない。
+        実行時エラーのときは本体を普段どおり描き、エラーまでに描いた分は残す。
+        """
+        result = state.result.copy()
+        result.additional_items = [*result.additional_items, *state.draws]
+        hide = state.empty or (succeeded and state.drawn) or (state.has_image and (result.width == 0 or result.height == 0))
+        if hide:
+            # TODO: 原作は本体の描画と同時に後ろのエフェクトも打ち切るが、マネージャーに後回しフラグが無いので
+            #       透明にして隠すだけ。後ろのエフェクトはこの(透明な)本体に対して走る
+            result.alpha = 0.0
+        if state.builder.get_id_tree():
+            return GeneratorBuilderReturn(state.builder, result)
         return result
 
-    def generate(self, params: VideoGenerateParameters) -> ItemResult:
-        state = aperio_plugin.context.store_manager.get_state()
-        base = self._base_item(params, state.timeline_items)
+    def generate(self, params: VideoGenerateParameters) -> ItemResult | GeneratorBuilderReturn:
+        store_state = aperio_plugin.context.store_manager.get_state()
+        base = self._base_item(params, store_state.timeline_items)
         if base is None:
             return params.item_result
 
+        reset_payloads(params.structure_id)
+        state = ScriptState(params=params, base=base, result=params.item_result.copy(), has_image=self.starts_with_image)
+        self._state = state
+        succeeded = False
         try:
-            self._set_variables(params, base, state.frame_state)
+            self._set_variables(state, store_state.frame_state)
             if self._prelude:
                 self._runtime.run(self._prelude)
             self._runtime.run(self._script)
-            result = self._read_back(params, base)
+            self._read_back(state)
+            succeeded = True
         except Exception as e:
             # 毎フレーム同じエラーを出さないよう、内容が変わったときだけ出す
             message = f"{self.location}: {e}"
             if message != self._last_error:
                 logger.error(message)
                 self._last_error = message
-            return params.item_result
+        finally:
+            self._state = None
 
-        self._last_error = None
-        # TODO: obj.draw などの描画結果を反映する
-        return result
+        if succeeded:
+            self._last_error = None
+        return self._finish(state, succeeded)
 
 
 class LuaScriptEffect(LuaScriptGenerator, VideoEffectGeneratorBase):
     """AviUtl のアニメーション効果スクリプト(.anm)を実行するエフェクト。"""
 
     extension = ".anm"
-
-    def _image_size(self, params: VideoGenerateParameters) -> tuple[float, float]:
-        sx, sy = params.item_result.scale
-        return params.width * sx, params.height * sy
+    starts_with_image = True
 
 
 class LuaScriptObject(LuaScriptGenerator, VideoObjectGeneratorBase):
@@ -233,3 +266,4 @@ class LuaScriptObject(LuaScriptGenerator, VideoObjectGeneratorBase):
     extension = ".obj"
     name_prefix = "obj."
     duration_frames = 300
+    starts_with_image = False

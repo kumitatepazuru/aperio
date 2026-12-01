@@ -241,7 +241,7 @@ const Timeline = () => {
               type,
               x: 0,
               y: 0,
-              scale: 100.0,
+              scale: [100.0, 100.0],
               rotation: 0.0,
               alpha: 100.0,
               blendMode: DEFAULT_BLEND_MODE_ID,

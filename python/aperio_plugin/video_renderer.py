@@ -1,5 +1,6 @@
 import os.path
 import traceback
+from types import MappingProxyType
 from typing import Literal
 
 from aperio import gpu_util, logger
@@ -178,8 +179,9 @@ class _FrameComposition:
         self._frame_number = frame_number
         self._width = width
         self._height = height
-        # link_id の解決に使う。通常のエントリを処理するたびに、その出力をここに登録する
-        self._structure_targets: dict[str, StructureTarget] = {}
+        # link_id の解決に使う。通常のエントリを処理するたびに、その出力をここに登録する。
+        # ジェネレーターにも VideoGenerateParameters.structure_targets として読み取り専用で渡す
+        self.structure_targets: dict[str, StructureTarget] = {}
         self._layers: list[tuple[gpu_util.PyImageGenerateBuilder, str | None, ItemResult]] = []
         self.results: dict[str, ItemResult] = {}
 
@@ -249,7 +251,7 @@ class _FrameComposition:
         Args:
             parent_id: layer が追加アイテムの場合、その生成元アイテムの id。通常のアイテムでは None
         """
-        chain = _VideoChain(self._structure_targets, layer)
+        chain = _VideoChain(self.structure_targets, layer)
 
         obj = layer.object
         if obj.get("link_id") is not None:
@@ -311,6 +313,7 @@ class _FrameComposition:
             canvas_height=self._height,
             parent_id=parent_id,
             item_results=self.results,
+            structure_targets=MappingProxyType(self.structure_targets),
         )
         return generator.generate(params)
 

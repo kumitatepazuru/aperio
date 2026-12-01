@@ -86,7 +86,7 @@ const Overlay = () => {
               ...r,
               x: Math.round(r.x),
               y: Math.round(r.y),
-              scale: orgFloor(r.scale, 100),
+              scale: [orgFloor(r.scale[0], 100), orgFloor(r.scale[1], 100)],
               rotation: orgFloor(r.rotation, 100),
             };
           }),
@@ -271,11 +271,14 @@ const Overlay = () => {
         i.id === itemId
           ? {
               ...i,
-              scale: i.scale * scaleFactor,
+              scale: [i.scale[0] * scaleFactor, i.scale[1] * scaleFactor],
               x: i.x + (newItemX - initX),
               y: i.y + (newItemY - initY),
             }
-          : { ...i, scale: i.scale * scaleFactor },
+          : {
+              ...i,
+              scale: [i.scale[0] * scaleFactor, i.scale[1] * scaleFactor],
+            },
       );
     };
 
