@@ -54,7 +54,7 @@ async fn run() {
     .expect("solid-color HLSL shader should compile");
 
     let (width, height) = (4u32, 4u32);
-    let builder = ImageGenerateBuilder::new().add_shader(compiled, None, width, height);
+    let builder = ImageGenerateBuilder::new().add_shader(compiled, None, width, height, false);
     let bytes = generator
         .generate_buf(builder)
         .await

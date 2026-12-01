@@ -31,7 +31,7 @@ fn solid_layer(rgba: [f32; 4]) -> ImageGenerateBuilder {
             data: rgba.repeat(4),
         })
     }));
-    ImageGenerateBuilder::new().add_func(func, None, 2, 2)
+    ImageGenerateBuilder::new().add_func(func, None, 2, 2, false)
 }
 
 /// frame_builder.blend_layer_params と同じ並び(forwardの各行 + center + alpha)
@@ -57,7 +57,7 @@ struct Fixture {
 
 impl Fixture {
     fn frame(&self) -> ImageGenerateBuilder {
-        ImageGenerateBuilder::new().add_shader(self.fill_black.clone(), None, CANVAS, CANVAS)
+        ImageGenerateBuilder::new().add_shader(self.fill_black.clone(), None, CANVAS, CANVAS, false)
     }
 
     fn blend(
@@ -67,8 +67,8 @@ impl Fixture {
         params: Vec<u8>,
     ) -> ImageGenerateBuilder {
         ImageGenerateBuilder::new()
-            .add_parallel(vec![frame, layer])
-            .add_shader(self.normal.clone(), Some(params), CANVAS, CANVAS)
+            .add_parallel(vec![frame, layer], false)
+            .add_shader(self.normal.clone(), Some(params), CANVAS, CANVAS, false)
     }
 
     async fn render(&self, builder: ImageGenerateBuilder) -> Vec<[u8; 4]> {

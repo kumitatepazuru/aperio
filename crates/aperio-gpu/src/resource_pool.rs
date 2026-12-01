@@ -29,10 +29,27 @@ impl<K: Hash + Eq + Clone, V: Clone> ResourcePool<K, V> {
     /// 取得したリソースには used フラグが立てられ、`reset_used` が呼ばれるまで
     /// 他の呼び出しからは返されません。
     pub fn acquire<E>(&mut self, key: K, create: impl FnOnce() -> Result<V, E>) -> Result<V, E> {
+        self.acquire_reusable(key, |_| false, create)
+    }
+
+    /// `acquire` と同じだが、used フラグが立っていても `is_released` が真を返すインスタンスは
+    /// フレームの途中でも再利用する。
+    ///
+    /// `is_released` は「プール以外のどこからも参照されていない」ことを判定する。
+    /// 参照が無くなった時点で GPU 側の処理も終わっている(各ステップが完了を待ってから戻る)ことが前提。
+    pub fn acquire_reusable<E>(
+        &mut self,
+        key: K,
+        is_released: impl Fn(&V) -> bool,
+        create: impl FnOnce() -> Result<V, E>,
+    ) -> Result<V, E> {
         let items = self.pool.entry(key).or_insert_with(Vec::new);
 
-        // used フラグが立っていない最初のアイテムを探して返す
-        if let Some(item) = items.iter_mut().find(|item| !item.used) {
+        // used フラグが立っていない、または使い終わって手放されたアイテムを探して返す
+        if let Some(item) = items
+            .iter_mut()
+            .find(|item| !item.used || is_released(&item.value))
+        {
             item.used = true;
             return Ok(item.value.clone());
         }
@@ -70,6 +87,11 @@ impl<K: Hash + Eq + Clone, V: Clone> ResourcePool<K, V> {
         });
     }
 
+    /// プールが持っているインスタンスの総数(テスト・診断用)。
+    pub fn len(&self) -> usize {
+        self.pool.values().map(Vec::len).sum()
+    }
+
     pub fn set_max_per_key(&mut self, max: usize) {
         self.max_per_key = max;
         self.pool.retain(|_, items| {
@@ -78,6 +100,55 @@ impl<K: Hash + Eq + Clone, V: Clone> ResourcePool<K, V> {
             }
             !items.is_empty()
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ResourcePool;
+    use std::convert::Infallible;
+    use std::sync::Arc;
+
+    fn released(v: &Arc<u32>) -> bool {
+        Arc::strong_count(v) == 1
+    }
+
+    #[test]
+    fn acquire_does_not_reuse_within_a_frame() {
+        let mut pool = ResourcePool::new(10);
+        let mut next = 0;
+        let mut create = || -> Result<Arc<u32>, Infallible> {
+            next += 1;
+            Ok(Arc::new(next))
+        };
+        let a = pool.acquire("k", &mut create).unwrap();
+        drop(a);
+        let b = pool.acquire("k", &mut create).unwrap();
+        assert_eq!(*b, 2, "acquire keeps the first instance until reset_used");
+    }
+
+    #[test]
+    fn acquire_reusable_reuses_released_instances_within_a_frame() {
+        let mut pool = ResourcePool::new(10);
+        let mut next = 0;
+        let mut create = || -> Result<Arc<u32>, Infallible> {
+            next += 1;
+            Ok(Arc::new(next))
+        };
+        let a = pool.acquire_reusable("k", released, &mut create).unwrap();
+        // まだ参照されている間は別のインスタンス
+        let b = pool.acquire_reusable("k", released, &mut create).unwrap();
+        assert_eq!((*a, *b), (1, 2));
+        drop(a);
+        // 手放したものは同じフレームの中でも再利用される
+        let c = pool.acquire_reusable("k", released, &mut create).unwrap();
+        assert_eq!(*c, 1);
+        drop(b);
+        drop(c);
+        pool.reset_used();
+        let d = pool.acquire_reusable("k", released, &mut create).unwrap();
+        assert!(*d == 1 || *d == 2);
+        assert_eq!(next, 2, "no new instance should be created");
     }
 }
 

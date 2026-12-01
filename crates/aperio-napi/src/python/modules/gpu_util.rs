@@ -496,12 +496,16 @@ impl PyImageGenerateBuilder {
         Self { inner: new_inner }
     }
 
+    /// シェーダーを実行するステップを追加する。`no_inputs`が真なら、直前までの出力を入力にせず
+    /// (入力テクスチャ0枚で)実行する。
+    #[pyo3(signature = (shader, params, output_width, output_height, no_inputs=false))]
     pub fn add_shader<'py>(
         &self,
         shader: &PyCompiledShader,
         params: Option<&Bound<'py, PyBytes>>,
         output_width: u32,
         output_height: u32,
+        no_inputs: bool,
     ) -> Self {
         let params = params.map(|p| p.as_bytes().to_vec());
         let new_inner = self.inner.clone().add_shader(
@@ -509,14 +513,19 @@ impl PyImageGenerateBuilder {
             params,
             output_width,
             output_height,
+            no_inputs,
         );
         Self { inner: new_inner }
     }
 
+    /// 複数のパイプラインを並列に実行するステップを追加する。各ブランチは直前までの出力を入力として始まる。
+    /// `no_inputs`が真なら、各ブランチは入力無しで始まる(オブジェクトのように入力を取らない処理を、途中から始めるとき用)。
+    #[pyo3(signature = (pipelines, no_inputs=false))]
     pub fn add_parallel<'py>(
         &self,
         py: Python<'py>,
         pipelines: Vec<Py<PyImageGenerateBuilder>>,
+        no_inputs: bool,
     ) -> PyResult<Self> {
         let pipelines: Result<Vec<ImageGenerateBuilder>, PyErr> = pipelines
             .into_iter()
@@ -526,11 +535,13 @@ impl PyImageGenerateBuilder {
             })
             .collect();
         let pipelines = pipelines?;
-        let new_inner = self.inner.clone().add_parallel(pipelines);
+        let new_inner = self.inner.clone().add_parallel(pipelines, no_inputs);
 
         Ok(Self { inner: new_inner })
     }
 
+    /// CPU で関数を実行するステップを追加する。`no_inputs`が真なら、直前までの出力を入力にしない。
+    #[pyo3(signature = (func, params, output_width, output_height, no_inputs=false))]
     pub fn add_func<'py>(
         &self,
         py: Python<'py>,
@@ -538,15 +549,18 @@ impl PyImageGenerateBuilder {
         params: Option<Py<PyAny>>,
         output_width: u32,
         output_height: u32,
+        no_inputs: bool,
     ) -> PyResult<Self> {
         let compiled = make_cpu_func(func.py_callback.clone_ref(py), params);
-        let new_inner = self
-            .inner
-            .clone()
-            .add_func(compiled, None, output_width, output_height);
+        let new_inner =
+            self.inner
+                .clone()
+                .add_func(compiled, None, output_width, output_height, no_inputs);
         Ok(Self { inner: new_inner })
     }
 
+    /// GPU テクスチャを扱う関数を実行するステップを追加する。`no_inputs`が真なら、直前までの出力を入力にしない。
+    #[pyo3(signature = (func, params, output_width, output_height, no_inputs=false))]
     pub fn add_texture_func<'py>(
         &self,
         py: Python<'py>,
@@ -554,12 +568,16 @@ impl PyImageGenerateBuilder {
         params: Option<Py<PyAny>>,
         output_width: u32,
         output_height: u32,
+        no_inputs: bool,
     ) -> PyResult<Self> {
         let compiled = make_texture_func(func.py_callback.clone_ref(py), params);
-        let new_inner =
-            self.inner
-                .clone()
-                .add_texture_func(compiled, None, output_width, output_height);
+        let new_inner = self.inner.clone().add_texture_func(
+            compiled,
+            None,
+            output_width,
+            output_height,
+            no_inputs,
+        );
         Ok(Self { inner: new_inner })
     }
 }

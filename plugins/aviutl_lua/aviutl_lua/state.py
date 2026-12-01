@@ -67,14 +67,6 @@ class ScriptState:
             return 0, 0
         return self.result.width, self.result.height
 
-    def discard_image(self) -> None:
-        """
-        いまの画像を捨て、次に積むステップが入力無し(テクスチャ0枚)で始まるようにする(obj.load の「読み込まれていた画像は破棄」)。
-        ブランチが0個の並列ステップは、状態を空にして何も出力しないことを使っている。
-        末尾に残ると出力の id が引けなくなるので、必ずこの直後に画像を作るステップを積むこと。
-        """
-        self.builder = self.builder.add_parallel([])
-
     def next_structure_id(self, kind: str) -> str:
         self.nested_count += 1
         return f"{self.params.structure_id}#{kind}{self.nested_count}"

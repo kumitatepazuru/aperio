@@ -4,6 +4,9 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 /// パイプラインの各ステップを表すenum。
+///
+/// `no_inputs`が真のステップは、直前までの出力を入力として受け取らずに(入力テクスチャ0枚で)実行される。
+/// 並列ステップなら、各ブランチが入力無しで始まる。
 #[derive(Clone)]
 pub enum PipelineStep {
     /// 単一のSlangシェーダーを実行するステップ。
@@ -13,6 +16,7 @@ pub enum PipelineStep {
         params: Option<Vec<u8>>,
         output_width: u32,
         output_height: u32,
+        no_inputs: bool,
     },
     /// 複数のシェーダーパイプラインを並列に実行するステップ。
     Parallel {
@@ -21,6 +25,7 @@ pub enum PipelineStep {
         /// (`id()`が`Parallel`だけ特例で`None`を返す、という状態を無くすため)。
         id: String,
         pipelines: Vec<ImageGenerateBuilder>,
+        no_inputs: bool,
     },
     /// CPUで関数を実行するステップ。
     CpuFunc {
@@ -29,6 +34,7 @@ pub enum PipelineStep {
         params: Option<Vec<u8>>,
         output_width: u32,
         output_height: u32,
+        no_inputs: bool,
     },
     /// stateをすべてGPUテクスチャに変換したうえで関数を実行するステップ。
     TextureFunc {
@@ -37,6 +43,7 @@ pub enum PipelineStep {
         params: Option<Vec<u8>>,
         output_width: u32,
         output_height: u32,
+        no_inputs: bool,
     },
     /// 同じフレーム内で`linked_id`が指すステップの出力をそのまま使い回すステップ。
     Linked {
@@ -56,6 +63,17 @@ impl PipelineStep {
             | PipelineStep::CpuFunc { id, .. }
             | PipelineStep::TextureFunc { id, .. }
             | PipelineStep::Linked { id, .. } => id,
+        }
+    }
+
+    /// 直前までの出力を入力として受け取らずに実行するか。`Linked`は元々入力を使わないので常に偽。
+    pub fn no_inputs(&self) -> bool {
+        match self {
+            PipelineStep::Slang { no_inputs, .. }
+            | PipelineStep::Parallel { no_inputs, .. }
+            | PipelineStep::CpuFunc { no_inputs, .. }
+            | PipelineStep::TextureFunc { no_inputs, .. } => *no_inputs,
+            PipelineStep::Linked { .. } => false,
         }
     }
 
@@ -104,7 +122,7 @@ impl ImageGenerateBuilder {
 
     fn step_to_id_tree(step: &PipelineStep) -> IdTree {
         match step {
-            PipelineStep::Parallel { id, pipelines } => IdTree::Parallel {
+            PipelineStep::Parallel { id, pipelines, .. } => IdTree::Parallel {
                 id: id.clone(),
                 branches: pipelines.iter().map(|p| p.id_tree()).collect(),
             },
@@ -120,12 +138,14 @@ impl ImageGenerateBuilder {
     /// * `params` - シェーダーのStructuredBuffer<Params>に渡すパラメータ。bytemuckでシリアライズされたバイト列を渡します。
     /// * `output_width` - このステップの出力画像の幅。
     /// * `output_height` - このステップの出力画像の高さ。
+    /// * `no_inputs` - 直前までの出力を入力として受け取らずに(入力テクスチャ0枚で)実行するか。
     pub fn add_shader(
         self,
         shader: impl Into<Arc<CompiledShader>>,
         params: Option<Vec<u8>>,
         output_width: u32,
         output_height: u32,
+        no_inputs: bool,
     ) -> Self {
         let slang = shader.into();
         let id = Uuid::new_v4().to_string();
@@ -137,6 +157,7 @@ impl ImageGenerateBuilder {
             params,
             output_width,
             output_height,
+            no_inputs,
         });
 
         Self {
@@ -149,12 +170,17 @@ impl ImageGenerateBuilder {
     /// # Arguments
     ///
     /// * `pipelines` - 並列実行するパイプラインの配列。
-    pub fn add_parallel(self, pipelines: Vec<ImageGenerateBuilder>) -> Self {
+    /// * `no_inputs` - 各ブランチを、直前までの出力を入力として受け取らずに始めるか。
+    pub fn add_parallel(self, pipelines: Vec<ImageGenerateBuilder>, no_inputs: bool) -> Self {
         let id = Uuid::new_v4().to_string();
 
         // Copy-on-Write: 新しいVecを作成して要素を追加
         let mut new_steps = (*self.steps).clone();
-        new_steps.push(PipelineStep::Parallel { id, pipelines });
+        new_steps.push(PipelineStep::Parallel {
+            id,
+            pipelines,
+            no_inputs,
+        });
 
         Self {
             steps: Arc::new(new_steps),
@@ -169,12 +195,14 @@ impl ImageGenerateBuilder {
     /// * `params` - 関数に渡す任意のパラメータ。
     /// * `output_width` - このステップの出力画像の幅。
     /// * `output_height` - このステップの出力画像の高さ。
+    /// * `no_inputs` - 直前までの出力を入力として受け取らずに実行するか。
     pub fn add_func(
         self,
         func: CompiledFunc,
         params: Option<Vec<u8>>,
         output_width: u32,
         output_height: u32,
+        no_inputs: bool,
     ) -> Self {
         let id = Uuid::new_v4().to_string();
         let mut new_steps = (*self.steps).clone();
@@ -184,6 +212,7 @@ impl ImageGenerateBuilder {
             params,
             output_width,
             output_height,
+            no_inputs,
         });
 
         Self {
@@ -199,12 +228,14 @@ impl ImageGenerateBuilder {
     /// * `params` - 関数に渡す任意のパラメータ。
     /// * `output_width` - このステップの出力画像の幅。
     /// * `output_height` - このステップの出力画像の高さ。
+    /// * `no_inputs` - 直前までの出力を入力として受け取らずに実行するか。
     pub fn add_texture_func(
         self,
         func: CompiledTextureFunc,
         params: Option<Vec<u8>>,
         output_width: u32,
         output_height: u32,
+        no_inputs: bool,
     ) -> Self {
         let id = Uuid::new_v4().to_string();
         let mut new_steps = (*self.steps).clone();
@@ -214,6 +245,7 @@ impl ImageGenerateBuilder {
             params,
             output_width,
             output_height,
+            no_inputs,
         });
 
         Self {

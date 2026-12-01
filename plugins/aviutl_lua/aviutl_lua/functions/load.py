@@ -8,6 +8,7 @@ import os
 from typing import Any
 
 import aperio_plugin
+from aperio import gpu_util
 from aperio.avloader import PyImageLoader, PyVideoLoader
 from aperio.gpu_util import PyCompiledTextureFunc
 from aperio.item_structures import ItemResult, ItemStructure
@@ -59,8 +60,8 @@ class LoadFunctions:
         return result
 
     def _set_texture(self, state: ScriptState, func: PyCompiledTextureFunc, params: Any, width: int, height: int) -> None:
-        state.discard_image()
-        state.builder = state.builder.add_texture_func(func, params, width, height)
+        # 読み込まれていた画像は捨てる(入力無しで実行する)
+        state.builder = state.builder.add_texture_func(func, params, width, height, no_inputs=True)
         state.result = self._reset_result(state, width, height)
         state.has_image = True
         state.empty = False
@@ -199,7 +200,9 @@ class LoadFunctions:
         if found is None:
             return
 
-        state.builder = state.builder.add_linked(*found)
+        # 読み込まれていた画像は捨て、対象の出力に差し替える
+        linked = gpu_util.PyImageGenerateBuilder().add_linked(*found)
+        state.builder = state.builder.add_parallel([linked], no_inputs=True)
         state.result = self._reset_result(state, found[1], found[2])
         state.has_image = True
         state.empty = False

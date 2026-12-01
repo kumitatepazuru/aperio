@@ -8,6 +8,7 @@ from functools import cache
 from typing import Any
 
 import aperio_plugin
+from aperio import gpu_util
 from aperio.item_structures import GeneratorEvent, ItemResult, RequestStructureParameter
 from aperio_plugin.frame_builder import apply_generate_result
 from aperio_plugin.generator_registry import GeneratorNotFoundError
@@ -96,8 +97,11 @@ def run_generator(
     new_result = result if isinstance(result, ItemResult) else result.item_result
     if not isinstance(result, ItemResult):
         if discard_input:
-            state.discard_image()
-        state.builder = apply_generate_result(state.builder, result)
+            # いまの画像を捨て、生成したステップを入力無しで実行する
+            generated = apply_generate_result(gpu_util.PyImageGenerateBuilder(), result)
+            state.builder = state.builder.add_parallel([generated], no_inputs=True)
+        else:
+            state.builder = apply_generate_result(state.builder, result)
     # TODO: 入れ子のエフェクトが積んだ追加アイテム(シャドーの「影を別オブジェクトで描画」など)は、
     #       link 先の structure_id が登録されないので扱えない。捨てる
     new_result.additional_items = before_additional

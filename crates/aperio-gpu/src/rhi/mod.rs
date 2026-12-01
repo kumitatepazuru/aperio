@@ -254,6 +254,13 @@ impl Buffer {
 }
 
 impl Texture {
+    /// このハンドル以外に参照が無いか(プールが持っている1つだけか)。
+    pub(crate) fn is_unreferenced(&self) -> bool {
+        match self {
+            Self::Vulkan(t) => Arc::strong_count(t) == 1,
+        }
+    }
+
     pub fn width(&self) -> u32 {
         match self {
             Self::Vulkan(t) => t.width(),

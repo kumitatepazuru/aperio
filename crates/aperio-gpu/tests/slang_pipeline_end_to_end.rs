@@ -60,7 +60,7 @@ async fn run() {
 
     let width = 4u32;
     let height = 4u32;
-    let builder = ImageGenerateBuilder::new().add_shader(compiled, None, width, height);
+    let builder = ImageGenerateBuilder::new().add_shader(compiled, None, width, height, false);
 
     let bytes = generator
         .generate_buf(builder)

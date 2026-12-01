@@ -168,6 +168,11 @@ impl ImageGenerator {
 
     /// テクスチャを取得または作成するためのヘルパーメソッド。
     /// ResourcePool により、並列パイプライン内で同じキーに対して独立したインスタンスが返されます。
+    ///
+    /// どのステップの出力からも参照されなくなったテクスチャは、同じフレームの中でも再利用する。
+    /// 各ステップは GPU の完了を待ってから戻る(submit_and_wait)ので、参照が無くなった時点で読み書きは終わっている。
+    /// これが無いと、1フレームのメモリ使用量がパイプラインの全ステップの出力の合計になる
+    /// (レイヤーを1枚合成するたびにキャンバス大のテクスチャが1枚増える)。
     pub fn get_or_create_texture(
         &self,
         width: u32,
@@ -185,9 +190,16 @@ impl ImageGenerator {
         };
         let device = self.device.clone();
         let label = label.to_owned();
-        self.texture_pool.lock().unwrap().acquire(key, move || {
-            device.create_texture(width, height, format, usage, &label)
-        })
+        self.texture_pool.lock().unwrap().acquire_reusable(
+            key,
+            rhi::Texture::is_unreferenced,
+            move || device.create_texture(width, height, format, usage, &label),
+        )
+    }
+
+    /// テクスチャプールが持っているテクスチャの数(診断・テスト用)。
+    pub fn pooled_texture_count(&self) -> usize {
+        self.texture_pool.lock().unwrap().len()
     }
 
     /// バッファを取得または作成するためのヘルパーメソッド。
@@ -217,6 +229,10 @@ impl ImageGenerator {
         let mut state = initial_state;
 
         for (i, step) in steps.iter().enumerate() {
+            if step.no_inputs() {
+                // 直前までの出力を入力にしない(入力テクスチャ0枚で実行する)
+                state.clear();
+            }
             state = match step {
                 PipelineStep::Slang {
                     shader: slang,
